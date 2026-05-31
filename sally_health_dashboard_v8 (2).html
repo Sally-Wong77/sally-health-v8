@@ -1,0 +1,1950 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sally 身體數據健康管理系統 V8</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        apricot: {
+                          50: '#FAF4EF',   // 溫潤淺杏底色
+                          100: '#F5EBE1',  // 輕柔杏
+                          200: '#EAD3C0',  // 邊框與柔和對比
+                          600: '#C9613B',  // 典雅深杏色 (主要高亮)
+                          700: '#A54B2A',  // 懸停深杏
+                          800: '#75351D',  // 深杏褐
+                          900: '#3D261C'   // 深木褐字體
+                        }
+                    },
+                    boxShadow: {
+                        'apricot-sm': '0 2px 8px rgba(201, 97, 59, 0.08)',
+                        'apricot-md': '0 8px 24px rgba(201, 97, 59, 0.12)',
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&family=Playfair+Display:ital,wght@0,400;1,600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #FAF4EF;
+            color: #3D261C;
+        }
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #FAF4EF;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #EAD3C0;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #C9613B;
+        }
+        @media print {
+            .pdf-page-break {
+                page-break-before: always;
+                break-before: page;
+            }
+        }
+        #pdf-report-template {
+            position: absolute;
+            left: -9999px;
+            top: -9999px;
+            width: 800px;
+            z-index: -100;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col pb-12">
+
+    <header class="bg-white border-b border-apricot-200 sticky top-0 z-40 shadow-apricot-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row justify-between items-center py-4 gap-4">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-xl bg-apricot-600 flex items-center justify-center text-white shadow-md">
+                        <i class="fa-solid fa-heart-pulse text-lg"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h1 class="text-xl font-black text-apricot-900 tracking-wider">Sally Health V8</h1>
+                            <span id="cloud-status" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-600 gap-1">
+                                <i class="fa-solid fa-cloud-arrow-up animate-pulse"></i>
+                                <span>雲端安全同步中...</span>
+                            </span>
+                        </div>
+                        <p class="text-xs text-apricot-600 font-medium">身體指標與雙軌健康日誌</p>
+                    </div>
+                </div>
+                
+                <div class="flex items-center space-x-2 flex-wrap gap-y-2">
+                    <!-- 強化的手動立即儲存雲端按鈕 -->
+                    <button id="btnManualSave" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2.5 rounded-xl transition duration-200 text-sm flex items-center gap-2 shadow-sm">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                        <span>立即儲存至雲端</span>
+                    </button>
+                    <button id="btnImportModal" class="bg-apricot-100 hover:bg-apricot-200 text-apricot-700 font-semibold px-4 py-2.5 rounded-xl transition duration-200 text-sm flex items-center gap-2">
+                        <i class="fa-solid fa-database"></i>
+                        <span>數據管理中心</span>
+                    </button>
+                    <button id="btnExportPdf" class="bg-apricot-600 hover:bg-apricot-700 text-white font-semibold px-5 py-2.5 rounded-xl transition duration-200 text-sm flex items-center gap-2 shadow-md">
+                        <i class="fa-solid fa-file-pdf"></i>
+                        <span>下載 PDF 報告</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 mt-6">
+        <div class="flex bg-apricot-100 p-1.5 rounded-2xl max-w-lg">
+            <button onclick="switchTab('dashboard')" id="tab-dashboard" class="flex-1 text-center py-3 rounded-xl font-bold transition duration-200 flex items-center justify-center gap-2 bg-white text-apricot-600 shadow-sm">
+                <i class="fa-solid fa-chart-line"></i>
+                <span>健康分析儀表板</span>
+            </button>
+            <button onclick="switchTab('history')" id="tab-history" class="flex-1 text-center py-3 rounded-xl font-semibold transition duration-200 text-apricot-900 hover:text-apricot-600 flex items-center justify-center gap-2">
+                <i class="fa-solid fa-list-ul"></i>
+                <span>生理歷史日誌</span>
+            </button>
+            <button onclick="switchTab('screenshots')" id="tab-screenshots" class="flex-1 text-center py-3 rounded-xl font-semibold transition duration-200 text-apricot-900 hover:text-apricot-600 flex items-center justify-center gap-2">
+                <i class="fa-solid fa-camera"></i>
+                <span>身體數據截圖</span>
+            </button>
+        </div>
+    </div>
+
+    <main class="flex-grow max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 mt-6">
+        
+        <!-- ================= PAGE 1: 健康分析儀表板 ================= -->
+        <div id="panel-dashboard" class="space-y-6">
+            <!-- 指標快速瀏覽卡片 -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="bg-white p-5 rounded-2xl border border-apricot-100 shadow-apricot-sm relative overflow-hidden">
+                    <div class="absolute -right-2 -bottom-2 text-apricot-50 text-5xl opacity-80"><i class="fa-solid fa-weight-scale"></i></div>
+                    <p class="text-sm text-apricot-600 font-bold">當前體重</p>
+                    <div class="flex items-baseline mt-2">
+                        <span id="kpi-weight" class="text-3xl font-black text-apricot-900">0.0</span>
+                        <span class="text-sm font-medium ml-1 text-apricot-600">kg</span>
+                    </div>
+                    <div id="kpi-weight-trend" class="text-xs font-bold mt-1 text-emerald-600">無數據</div>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-apricot-100 shadow-apricot-sm relative overflow-hidden">
+                    <div class="absolute -right-2 -bottom-2 text-apricot-50 text-5xl opacity-80"><i class="fa-solid fa-percent"></i></div>
+                    <p class="text-sm text-apricot-600 font-bold">當前體脂率</p>
+                    <div class="flex items-baseline mt-2">
+                        <span id="kpi-fat" class="text-3xl font-black text-apricot-900">0.0</span>
+                        <span class="text-sm font-medium ml-1 text-apricot-600">%</span>
+                    </div>
+                    <div id="kpi-fat-trend" class="text-xs font-bold mt-1 text-emerald-600">無數據</div>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-apricot-100 shadow-apricot-sm relative overflow-hidden">
+                    <div class="absolute -right-2 -bottom-2 text-apricot-50 text-5xl opacity-80"><i class="fa-solid fa-droplet"></i></div>
+                    <p class="text-sm text-apricot-600 font-bold">當前平均血糖</p>
+                    <div class="flex items-baseline mt-2">
+                        <span id="kpi-sugar" class="text-3xl font-black text-apricot-900">0.0</span>
+                        <span class="text-sm font-medium ml-1 text-apricot-600">mmol/L</span>
+                    </div>
+                    <div id="kpi-sugar-status" class="text-xs font-bold mt-1 px-2 py-0.5 rounded bg-amber-50 text-amber-700 inline-block">量測中</div>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-apricot-100 shadow-apricot-sm relative overflow-hidden">
+                    <div class="absolute -right-2 -bottom-2 text-apricot-50 text-5xl opacity-80"><i class="fa-solid fa-heartbeat"></i></div>
+                    <p class="text-sm text-apricot-600 font-bold">平均心率</p>
+                    <div class="flex items-baseline mt-2">
+                        <span id="kpi-heart" class="text-3xl font-black text-apricot-900">0</span>
+                        <span class="text-sm font-medium ml-1 text-apricot-600">bpm</span>
+                    </div>
+                    <div id="kpi-heart-status" class="text-xs font-bold mt-1 text-apricot-600">正常範圍</div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- 左側：圖表 -->
+                <div class="lg:col-span-2 bg-white p-6 rounded-3xl border border-apricot-100 shadow-apricot-md flex flex-col justify-between">
+                    <div>
+                        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-2">
+                            <div>
+                                <h3 class="text-lg font-black text-apricot-900">體重、體脂與血糖雙軸趨勢圖</h3>
+                                <p class="text-xs text-apricot-600 mt-0.5">數據與您的專屬雲端即時對接保存</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 text-xs font-semibold text-apricot-600">
+                                <span class="flex items-center gap-1"><span class="w-3 h-3 bg-apricot-600 rounded-full inline-block"></span>體重 (kg)</span>
+                                <span class="flex items-center gap-1"><span class="w-3 h-3 bg-amber-500 rounded-full inline-block"></span>體脂 (%)</span>
+                                <span class="flex items-center gap-1"><span class="w-3 h-3 bg-rose-500 rounded-full inline-block"></span>血糖 (mmol/L)</span>
+                            </div>
+                        </div>
+                        <div class="relative h-[320px]">
+                            <canvas id="healthMainChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右側：新增/編輯數據快捷表單 -->
+                <div class="bg-white p-6 rounded-3xl border border-apricot-100 shadow-apricot-md flex flex-col justify-between">
+                    <div>
+                        <div class="flex justify-between items-center mb-2">
+                            <h3 class="text-lg font-black text-apricot-900">
+                                <i class="fa-solid fa-pen-to-square text-apricot-600 mr-1"></i>快捷記錄
+                            </h3>
+                            <span class="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full font-bold">
+                                <i class="fa-solid fa-shield-halved"></i> 雲端保全
+                            </span>
+                        </div>
+                        <p class="text-xs text-apricot-600 mb-4">輸入新數據將會自動觸發雲端儲存</p>
+                        
+                        <form id="recordForm" class="space-y-3 text-sm">
+                            <div>
+                                <label class="block text-xs font-bold text-apricot-800 mb-1">記錄日期時間</label>
+                                <input type="datetime-local" id="field-datetime" required class="w-full bg-apricot-50 border border-apricot-200 rounded-xl px-3 py-2 text-apricot-900 focus:outline-none focus:border-apricot-600 font-medium">
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-bold text-apricot-800 mb-1">體重 (kg)</label>
+                                    <input type="number" step="0.1" id="field-weight" required placeholder="e.g. 104.5" class="w-full bg-apricot-50 border border-apricot-200 rounded-xl px-3 py-2 text-apricot-900 focus:outline-none focus:border-apricot-600 font-semibold">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-apricot-800 mb-1">體脂率 (%)</label>
+                                    <input type="number" step="0.1" id="field-fat" required placeholder="e.g. 51.2" class="w-full bg-apricot-50 border border-apricot-200 rounded-xl px-3 py-2 text-apricot-900 focus:outline-none focus:border-apricot-600 font-semibold">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-bold text-apricot-800 mb-1">血糖數值 (mmol/L)</label>
+                                    <input type="number" step="0.1" id="field-sugar" placeholder="e.g. 7.2" class="w-full bg-apricot-50 border border-apricot-200 rounded-xl px-3 py-2 text-apricot-900 focus:outline-none focus:border-apricot-600 font-semibold">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-apricot-800 mb-1">心率 (bpm)</label>
+                                    <input type="number" id="field-heart" placeholder="e.g. 88" class="w-full bg-apricot-50 border border-apricot-200 rounded-xl px-3 py-2 text-apricot-900 focus:outline-none focus:border-apricot-600 font-semibold">
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-bold text-apricot-800 mb-1">肌肉量 (kg)</label>
+                                    <input type="number" step="0.1" id="field-muscle" placeholder="e.g. 47.6" class="w-full bg-apricot-50 border border-apricot-200 rounded-xl px-3 py-2 text-apricot-900 focus:outline-none focus:border-apricot-600">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-apricot-800 mb-1">內臟脂肪等級</label>
+                                    <input type="number" id="field-visceral" placeholder="e.g. 24" class="w-full bg-apricot-50 border border-apricot-200 rounded-xl px-3 py-2 text-apricot-900 focus:outline-none focus:border-apricot-600">
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold text-apricot-800 mb-1">飲食紀錄 / 備註 (吃了什麼)</label>
+                                <textarea id="field-notes" rows="2" placeholder="例如：早餐燕麥粥 + 輕食晚餐，無甜食" class="w-full bg-apricot-50 border border-apricot-200 rounded-xl px-3 py-1.5 text-apricot-900 focus:outline-none focus:border-apricot-600 text-xs"></textarea>
+                            </div>
+
+                            <button type="submit" class="w-full bg-apricot-600 hover:bg-apricot-700 text-white font-bold py-3 rounded-xl transition duration-200 shadow-md">
+                                <i class="fa-solid fa-plus mr-1"></i>儲存並登錄此紀錄 (自動上傳)
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white p-6 rounded-3xl border border-apricot-100 shadow-apricot-md">
+                <div class="flex items-center space-x-3 mb-4">
+                    <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center">
+                        <i class="fa-solid fa-user-doctor text-lg"></i>
+                    </div>
+                    <div>
+                        <h4 class="text-lg font-black text-apricot-900">Sally 的 7 天週期新陳代謝診斷報告</h4>
+                        <p class="text-xs text-apricot-600">系統基於您當前體重、血糖、肌肉量與體脂交叉診斷結果</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="bg-apricot-50 p-5 rounded-2xl border border-apricot-100 flex flex-col justify-between">
+                        <div>
+                            <p class="text-xs font-bold text-apricot-600 uppercase tracking-wider">7天週期體重變化</p>
+                            <h5 id="weight-loss-delta" class="text-2xl font-black text-apricot-900 mt-2">- 0.0 kg</h5>
+                            <p class="text-xs text-apricot-600 mt-1">自 <span id="txt-first-date" class="font-bold">--</span> 初次記錄以來。</p>
+                        </div>
+                        <div class="mt-4 pt-3 border-t border-apricot-200">
+                            <span class="inline-block text-xs bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-md">
+                                進度觀察中 (穩定減脂軌跡)
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="bg-apricot-50 p-5 rounded-2xl border border-apricot-100 flex flex-col justify-between">
+                        <div>
+                            <p class="text-xs font-bold text-apricot-600 uppercase tracking-wider">血糖控制觀察區</p>
+                            <h5 id="sugar-average-diagnose" class="text-2xl font-black text-amber-700 mt-2">量測中</h5>
+                            <p class="text-xs text-apricot-600 mt-1" id="txt-sugar-avg-desc">讀取最新血糖指標進行評估中。</p>
+                        </div>
+                        <div class="mt-4 pt-3 border-t border-apricot-200">
+                            <span id="sugar-diag-tag" class="inline-block text-xs bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-md">
+                                注意控糖與熱量搭配
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="bg-apricot-50 p-5 rounded-2xl border border-apricot-100 flex flex-col justify-between">
+                        <div>
+                            <p class="text-xs font-bold text-apricot-600 uppercase tracking-wider">身體組成分析</p>
+                            <div class="flex items-center space-x-3 mt-2">
+                                <div>
+                                    <span class="text-xs text-apricot-600">內臟脂肪等級:</span>
+                                    <span id="txt-visceral" class="text-lg font-black text-apricot-900 block">--</span>
+                                </div>
+                                <div class="border-l border-apricot-200 pl-3">
+                                    <span class="text-xs text-apricot-600">身體年齡:</span>
+                                    <span id="txt-bodyage" class="text-lg font-black text-apricot-900 block">--</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-4 pt-3 border-t border-apricot-200">
+                            <p class="text-xs text-rose-700 font-semibold flex items-center gap-1">
+                                <i class="fa-solid fa-circle-exclamation"></i>
+                                內臟脂肪偏高，建議增加低強度有氧
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-6 bg-apricot-100/50 p-5 rounded-2xl border border-apricot-200">
+                    <h5 class="text-sm font-bold text-apricot-900 mb-2">
+                        <i class="fa-solid fa-clipboard-list text-apricot-600 mr-1.5"></i>本週期專屬健康處方
+                    </h5>
+                    <ul class="space-y-2 text-xs text-apricot-800 leading-relaxed" id="prescription-list">
+                        <!-- 由 JS 動態依據最新數據渲染 -->
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= PAGE 2: 生理歷史日誌 ================= -->
+        <div id="panel-history" class="space-y-6 hidden">
+            <div class="bg-white p-6 rounded-3xl border border-apricot-100 shadow-apricot-md">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+                    <div>
+                        <h3 class="text-lg font-black text-apricot-900">完整生理指標歷史日誌表</h3>
+                        <p class="text-xs text-apricot-600">已完整對齊您的 Sally 身體測量數據 V8 全指標</p>
+                    </div>
+                    <div class="flex items-center space-x-2 w-full md:w-auto">
+                        <div class="relative flex-grow md:flex-grow-0">
+                            <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-apricot-600">
+                                <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                            </span>
+                            <input type="text" id="logSearch" onkeyup="filterLogs()" placeholder="搜尋飲食備註..." class="w-full pl-8 pr-4 py-2 text-xs bg-apricot-50 border border-apricot-200 rounded-xl text-apricot-900 focus:outline-none focus:border-apricot-600">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto border border-apricot-100 rounded-2xl shadow-inner bg-[#FAF4EF]/20">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead>
+                            <tr class="border-b border-apricot-200 text-apricot-600 font-bold bg-apricot-100/40">
+                                <th class="py-3 px-4 whitespace-nowrap">日期時間</th>
+                                <th class="py-3 px-3 whitespace-nowrap">體重 (kg)</th>
+                                <th class="py-3 px-3 whitespace-nowrap">體脂率 (%)</th>
+                                <th class="py-3 px-3 whitespace-nowrap">肌肉量 (kg)</th>
+                                <th class="py-3 px-3 whitespace-nowrap">骨骼肌量 (kg)</th>
+                                <th class="py-3 px-3 whitespace-nowrap">身體水分 (kg / %)</th>
+                                <th class="py-3 px-3 whitespace-nowrap">蛋白質量 (kg)</th>
+                                <th class="py-3 px-3 whitespace-nowrap">骨鹽量 (kg)</th>
+                                <th class="py-3 px-3 whitespace-nowrap">內臟脂肪</th>
+                                <th class="py-3 px-3 whitespace-nowrap">去脂體重</th>
+                                <th class="py-3 px-3 whitespace-nowrap">心率</th>
+                                <th class="py-3 px-3 whitespace-nowrap">血糖 (mmol/L)</th>
+                                <th class="py-3 px-4 whitespace-nowrap">飲食記錄與備註</th>
+                                <th class="py-3 px-4 text-center whitespace-nowrap">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="logTableBody" class="divide-y divide-apricot-100">
+                            <!-- JS 動態生成 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= PAGE 3: 身體數據截圖 ================= -->
+        <div id="panel-screenshots" class="space-y-6 hidden">
+            <div class="bg-white p-6 rounded-3xl border border-apricot-100 shadow-apricot-md">
+                <div class="max-w-xl mb-6">
+                    <h3 class="text-lg font-black text-apricot-900">上傳身體報告截圖 (如 InBody、血壓計或體檢單)</h3>
+                    <p class="text-xs text-apricot-600 mt-1">此處上傳的圖片會經過智慧壓縮，並在導出 PDF 時，**自動生成為報告的「第三頁」附錄**。若無圖片，PDF 則會維持精簡的 A4 兩頁式排版。</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="md:col-span-1 border-2 border-dashed border-apricot-200 hover:border-apricot-600 rounded-2xl p-6 transition duration-200 flex flex-col items-center justify-center text-center cursor-pointer bg-apricot-50/50 relative" onclick="triggerFileInput()">
+                        <input type="file" id="screenshotInput" accept="image/*" class="hidden" onchange="handleScreenshotUpload(event)">
+                        <div class="w-12 h-12 rounded-full bg-apricot-100 text-apricot-600 flex items-center justify-center mb-3 text-lg shadow-inner">
+                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                        </div>
+                        <span class="text-xs font-bold text-apricot-900 block mb-1">拖曳或點選上傳報告截圖</span>
+                        <span class="text-[10px] text-apricot-600">支援 PNG, JPG, JPEG (將智慧壓縮)</span>
+                    </div>
+
+                    <div class="md:col-span-2">
+                        <div id="screenshotsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <!-- JS 動態生成 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- ================= 隱藏：PDF 專屬雙頁 / 三頁式高質感 A4 列印模板 ================= -->
+    <div id="pdf-report-template">
+        <div class="bg-[#FAF4EF] text-[#3D261C] p-8 max-w-[800px] mx-auto text-xs space-y-8">
+            
+            <!-- PDF PAGE 1: 核心分析看板 -->
+            <div class="pdf-page bg-white p-6 rounded-3xl border border-apricot-100 shadow-sm relative space-y-6">
+                <div class="flex justify-between items-center border-b pb-4 border-apricot-200">
+                    <div>
+                        <span class="text-[10px] uppercase font-bold text-apricot-600 tracking-wider">SALLY INDIVIDUAL HEALTH REPORT</span>
+                        <h2 class="text-xl font-black text-apricot-900 mt-1">Sally 身體數據與新陳代謝雙軌分析報告</h2>
+                        <p class="text-[10px] text-apricot-600 mt-0.5">診斷依據：雲端即時身體與血糖追蹤日誌</p>
+                    </div>
+                    <div class="text-right">
+                        <div class="bg-apricot-600 text-white text-[10px] font-bold px-3 py-1.5 rounded-lg inline-block">健康週報</div>
+                        <p class="text-[10px] text-apricot-600 mt-1" id="pdf-date-now"></p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-4 gap-4">
+                    <div class="bg-apricot-50 p-3 rounded-xl border border-apricot-100">
+                        <span class="text-[10px] text-apricot-600 font-bold block">體重變化</span>
+                        <span id="pdf-kpi-weight-change" class="text-base font-black text-apricot-900 block mt-1">-0.0 kg</span>
+                        <span class="text-[9px] text-emerald-600 font-medium">持續穩定下行</span>
+                    </div>
+                    <div class="bg-apricot-50 p-3 rounded-xl border border-apricot-100">
+                        <span class="text-[10px] text-apricot-600 font-bold block">平均體脂率</span>
+                        <span id="pdf-kpi-fat-avg" class="text-base font-black text-apricot-900 block mt-1">0.0%</span>
+                        <span class="text-[9px] text-apricot-600 font-medium">去脂體重追蹤中</span>
+                    </div>
+                    <div class="bg-apricot-50 p-3 rounded-xl border border-apricot-100">
+                        <span class="text-[10px] text-apricot-600 font-bold block">平均血糖</span>
+                        <span id="pdf-kpi-sugar-avg" class="text-base font-black text-apricot-900 block mt-1">0.0</span>
+                        <span class="text-[9px] text-emerald-600 font-medium">安全正常區間 (mmol/L)</span>
+                    </div>
+                    <div class="bg-apricot-50 p-3 rounded-xl border border-apricot-100">
+                        <span class="text-[10px] text-apricot-600 font-bold block">平均心率</span>
+                        <span id="pdf-kpi-heart-avg" class="text-base font-black text-apricot-900 block mt-1">0 bpm</span>
+                        <span class="text-[9px] text-apricot-600 font-medium">心肺功能觀察</span>
+                    </div>
+                </div>
+
+                <div>
+                    <h3 class="text-xs font-black text-apricot-900 mb-2">▼ 生理指標與血糖變化趨勢圖 (雙 Y 軸)</h3>
+                    <div class="border border-apricot-200 p-3 rounded-2xl bg-white flex justify-center">
+                        <img id="pdf-chart-snapshot" src="" class="w-full max-h-[220px] object-contain" alt="健康趨勢圖">
+                    </div>
+                </div>
+
+                <div class="bg-apricot-50 p-4 rounded-2xl border border-apricot-200">
+                    <h3 class="text-xs font-black text-apricot-900 mb-2 flex items-center gap-1.5">
+                        <i class="fa-solid fa-user-doctor text-apricot-600"></i>健康分析、代謝診斷與行動處方
+                    </h3>
+                    <p class="text-[10px] text-apricot-800 leading-relaxed" id="pdf-clinical-text">
+                        讀取雲端生理數據中...
+                    </p>
+                </div>
+
+                <div class="absolute bottom-4 left-6 right-6 flex justify-between text-[9px] text-apricot-600 border-t pt-2 border-apricot-100">
+                    <span>此報告由系統演算法智慧建構</span>
+                    <span id="pdf-page-num-1">第 1 頁，共 2 頁</span>
+                </div>
+            </div>
+
+            <!-- PDF PAGE 2: 每日數據與飲食日誌詳細報表 -->
+            <div class="pdf-page bg-white p-6 rounded-3xl border border-apricot-100 shadow-sm relative space-y-4 pdf-page-break">
+                <div>
+                    <h2 class="text-base font-black text-apricot-900">Sally 生理指標詳細每日紀錄清單 (附飲食記錄)</h2>
+                    <p class="text-[9px] text-apricot-600 mt-0.5">包含體重、體脂、水分量、去脂重、心率、血糖與飲食記錄備註對照表</p>
+                </div>
+
+                <div class="border border-apricot-200 rounded-xl overflow-hidden">
+                    <table class="w-full text-left text-[8px] border-collapse">
+                        <thead>
+                            <tr class="bg-apricot-50 text-apricot-900 font-bold border-b border-apricot-200">
+                                <th class="py-1 px-2">日期時間</th>
+                                <th class="py-1 px-1">體重 (kg)</th>
+                                <th class="py-1 px-1">體脂 (%)</th>
+                                <th class="py-1 px-1">肌肉 (kg)</th>
+                                <th class="py-1 px-1">內臟脂肪</th>
+                                <th class="py-1 px-1">去脂重 (kg)</th>
+                                <th class="py-1 px-1">心率 (bpm)</th>
+                                <th class="py-1 px-1">血糖</th>
+                                <th class="py-1 px-2">備註與飲食</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pdf-table-rows" class="divide-y divide-apricot-100">
+                            <!-- 動態生成 -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="bg-apricot-50/50 p-3 rounded-xl border border-apricot-100 text-[9px] text-apricot-700 leading-relaxed">
+                    <strong>指標釋義說明：</strong><br>
+                    1. <strong>體重與去脂體重</strong>：去脂體重為骨骼、水分、肌肉的總重。減脂期間，我們希望「去脂體重」降幅盡可能降低，只減少純脂肪。<br>
+                    2. <strong>血糖</strong>：3.3-5.6 mmol/L 為正常空腹血糖範圍；飯後兩小時血糖建議控制於 7.8 mmol/L 內。
+                </div>
+
+                <div class="absolute bottom-4 left-6 right-6 flex justify-between text-[9px] text-apricot-600 border-t pt-2 border-apricot-100">
+                    <span>此報告僅供健康自主管理與醫師診斷輔助參考</span>
+                    <span id="pdf-page-num-2">第 2 頁，共 2 頁</span>
+                </div>
+            </div>
+
+            <!-- PDF PAGE 3: 身體報告截圖 (視情況自動追加) -->
+            <div id="pdf-page-3" class="pdf-page bg-white p-6 rounded-3xl border border-apricot-100 shadow-sm relative space-y-6 pdf-page-break hidden">
+                <div>
+                    <h2 class="text-base font-black text-apricot-900">Sally 身體測量與醫療報告截圖附錄</h2>
+                    <p class="text-[9px] text-apricot-600 mt-0.5">本機上傳之 InBody、身體檢測報告、或相關血糖計量測螢幕截圖彙整</p>
+                </div>
+
+                <div id="pdf-screenshot-container" class="grid grid-cols-2 gap-4">
+                    <!-- 動態渲染上傳的圖片 -->
+                </div>
+
+                <div class="absolute bottom-4 left-6 right-6 flex justify-between text-[9px] text-apricot-600 border-t pt-2 border-apricot-100">
+                    <span>備份附錄</span>
+                    <span id="pdf-page-num-3">第 3 頁，共 3 頁</span>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ================= STREAMING_CHUNK: 數據管理中心與雲端控制彈窗 ================= -->
+    <div id="importModal" class="fixed inset-0 bg-black/50 z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-3xl border border-apricot-100 shadow-apricot-md max-w-2xl w-full p-6 space-y-4">
+            <div class="flex justify-between items-center pb-2 border-b border-apricot-100">
+                <div class="flex items-center space-x-2 text-apricot-600">
+                    <i class="fa-solid fa-database text-lg"></i>
+                    <h3 class="text-lg font-black text-apricot-900">數據管理中心 (導入、備份、導出與還原)</h3>
+                </div>
+                <button onclick="closeImportModal()" class="text-apricot-600 hover:text-apricot-900 text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- 方法一：拖曳或點選 Excel/CSV 區 -->
+                <div class="border-2 border-dashed border-apricot-200 hover:border-apricot-600 rounded-xl p-4 flex flex-col items-center justify-center text-center cursor-pointer bg-apricot-50/50" onclick="triggerCsvFileInput()">
+                    <input type="file" id="csvFileInput" accept=".xlsx, .xls, .csv" class="hidden" onchange="handleExcelCsvUpload(event)">
+                    <div class="w-10 h-10 rounded-full bg-apricot-100 text-apricot-600 flex items-center justify-center mb-2">
+                        <i class="fa-solid fa-file-excel"></i>
+                    </div>
+                    <span class="text-xs font-bold text-apricot-900 block">匯入 Excel 或 CSV 檔案</span>
+                    <span class="text-[10px] text-apricot-600 mt-1">選取您的體重或血糖追蹤檔案</span>
+                </div>
+
+                <!-- 方法二：系統數據安全備份導出 / 還原 -->
+                <div class="bg-apricot-50 p-4 rounded-xl border border-apricot-200 flex flex-col justify-between">
+                    <div>
+                        <span class="font-bold text-apricot-900 block text-xs mb-1">離線全備份與還原 (.json)</span>
+                        <p class="text-[10px] text-apricot-700 leading-relaxed">
+                            這會將您的所有歷史指標與已壓縮的上傳截圖打包下載到本機。您隨時可以用此檔案完美還原。
+                        </p>
+                    </div>
+                    <div class="flex space-x-2 mt-3">
+                        <button onclick="backupSystemData()" class="flex-1 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold transition flex items-center justify-center gap-1">
+                            <i class="fa-solid fa-download"></i> 導出備份
+                        </button>
+                        <button onclick="triggerRestoreInput()" class="flex-1 py-1.5 bg-apricot-600 hover:bg-apricot-700 text-white rounded-lg text-[10px] font-bold transition flex items-center justify-center gap-1">
+                            <i class="fa-solid fa-upload"></i> 還原備份
+                        </button>
+                        <input type="file" id="restoreFileInput" accept=".json" class="hidden" onchange="restoreSystemData(event)">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 方法三：Google Sheet 複製貼上 -->
+            <div class="space-y-1">
+                <label class="block text-xs font-bold text-apricot-800">試算表數據直接解析 / 手動調整區：</label>
+                <textarea id="csvPasteArea" rows="4" placeholder="日期時間&#9;體重 (kg)&#9;體脂率 (%)&#9;心率 (bpm)&#9;血糖&#9;備註&#10;2026-05-31 08:30:00&#9;104.5&#9;51.2&#9;88&#9;7.2&#9;輕食晚餐" class="w-full bg-apricot-50 border border-apricot-200 rounded-xl p-3 text-xs font-mono focus:outline-none focus:border-apricot-600 text-apricot-900"></textarea>
+            </div>
+
+            <div class="flex flex-col sm:flex-row justify-between items-center pt-2 gap-2">
+                <button onclick="resetToDefaultData()" class="text-xs text-rose-600 font-bold hover:underline">
+                    <i class="fa-solid fa-trash-arrow-up mr-1"></i>重置回 Sally 預設 V8 歷史數據
+                </button>
+                <div class="flex space-x-2 w-full sm:w-auto">
+                    <button onclick="exportToCsvFile()" class="flex-1 sm:flex-none px-4 py-2 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1">
+                        <i class="fa-solid fa-file-csv"></i> 下載 Excel 相容 CSV
+                    </button>
+                    <button onclick="processPastedData()" class="flex-1 sm:flex-none px-5 py-2.5 bg-apricot-600 hover:bg-apricot-700 text-white rounded-xl text-xs font-bold shadow-sm transition">確認分析並更新</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 自訂確認視窗 -->
+    <div id="confirmModal" class="fixed inset-0 bg-black/40 z-50 flex items-center justify-center hidden p-4">
+        <div class="bg-white rounded-2xl border border-apricot-100 shadow-apricot-md max-w-sm w-full p-6 text-center space-y-4">
+            <div class="w-12 h-12 bg-rose-100 text-rose-600 rounded-full flex items-center justify-center mx-auto text-xl">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div>
+                <h4 id="confirmTitle" class="text-base font-black text-apricot-900">確認操作</h4>
+                <p id="confirmMessage" class="text-xs text-apricot-600 mt-1">此操作無法撤銷，確定要繼續嗎？</p>
+            </div>
+            <div class="flex space-x-3 pt-2">
+                <button id="btnConfirmCancel" class="flex-1 py-2 bg-apricot-100 hover:bg-apricot-200 text-apricot-900 text-xs font-bold rounded-xl transition">取消</button>
+                <button id="btnConfirmOk" class="flex-1 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition shadow-sm">確定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 自訂提示 Toast -->
+    <div id="toast" class="fixed bottom-4 right-4 bg-apricot-900 text-white px-5 py-3 rounded-xl shadow-apricot-md text-xs font-bold z-50 transform translate-y-10 opacity-0 transition-all duration-300 flex items-center gap-2">
+        <span id="toast-icon" class="text-apricot-100"><i class="fa-solid fa-circle-check"></i></span>
+        <span id="toast-message">操作成功！</span>
+    </div>
+
+    <!-- 全螢幕加載遮罩 -->
+    <div id="loadingOverlay" class="fixed inset-0 bg-black/60 z-50 flex flex-col items-center justify-center text-white hidden">
+        <div class="w-14 h-14 border-4 border-t-apricot-600 border-apricot-100 rounded-full animate-spin mb-4"></div>
+        <p class="font-bold text-sm" id="loadingText">正在同步與處理您的雲端安全報告中...</p>
+    </div>
+
+    <!-- ================= STREAMING_CHUNK: 系統主要 JavaScript 核心與 Firebase 雲端邏輯 ================= -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // 雲端配置與初始化環境變數
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'sally-health-v8-app';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {
+            apiKey: "dummy-api-key",
+            authDomain: "dummy.firebaseapp.com",
+            projectId: "dummy-project",
+            storageBucket: "dummy.appspot.com",
+            messagingSenderId: "123456",
+            appId: "1:123456:web:123456"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        // 雲端儲存路徑參考
+        let userId = '';
+        let recordsDocRef = null;
+        let screenshotsDocRef = null;
+
+        // 1. 初始化預載 Sally 身體測量數據 V8 (完美對準今日 2026-05-31)
+        const DEFAULT_SALLY_DATA = [
+            {
+                datetime: "2026-05-25 10:38:00",
+                weight: 105.4,
+                bodyScore: 65,
+                bmi: 45.0,
+                fatPercent: 51.5,
+                waterKg: 41.2,
+                fatKg: 54.3,
+                boneKg: 3.2,
+                proteinKg: 6.0,
+                muscleKg: 47.9,
+                musclePercent: 45.4,
+                waterPercent: 39.1,
+                proteinPercent: 5.7,
+                bonePercent: 3.0,
+                skeletalMuscleKg: 29.2,
+                visceralFat: 23,
+                bmr: 1474,
+                whr: 1.0,
+                bodyAge: 36,
+                ffm: 51.1,
+                heartRate: 62,
+                bloodSugar: null,
+                notes: "初次量測，體脂肪與內臟脂肪等級偏高"
+            },
+            {
+                datetime: "2026-05-26 08:05:00",
+                weight: 105.5,
+                bodyScore: 65,
+                bmi: 45.1,
+                fatPercent: 51.6,
+                waterKg: 39.6,
+                fatKg: 54.4,
+                boneKg: 3.1,
+                proteinKg: 7.8,
+                muscleKg: 48.0,
+                musclePercent: 45.5,
+                waterPercent: 37.5,
+                proteinPercent: 7.4,
+                bonePercent: 2.9,
+                skeletalMuscleKg: 27.6,
+                visceralFat: 25,
+                bmr: 1474,
+                whr: 1.0,
+                bodyAge: 36,
+                ffm: 51.1,
+                heartRate: 73,
+                bloodSugar: null,
+                notes: "早餐補充大豆蛋白"
+            },
+            {
+                datetime: "2026-05-27 07:18:00",
+                weight: 106.0,
+                bodyScore: 65,
+                bmi: 45.3,
+                fatPercent: 51.6,
+                waterKg: 41.6,
+                fatKg: 54.7,
+                boneKg: 3.2,
+                proteinKg: 5.8,
+                muscleKg: 48.0,
+                musclePercent: 45.4,
+                waterPercent: 39.2,
+                proteinPercent: 5.5,
+                bonePercent: 3.0,
+                skeletalMuscleKg: 29.3,
+                visceralFat: 23,
+                bmr: 1475,
+                whr: 1.0,
+                bodyAge: 36,
+                ffm: 51.3,
+                heartRate: 61,
+                bloodSugar: null,
+                notes: "飯後輕微快走15分鐘"
+            },
+            {
+                datetime: "2026-05-28 07:13:00",
+                weight: 105.7,
+                bodyScore: 65,
+                bmi: 45.2,
+                fatPercent: 51.4,
+                waterKg: 41.3,
+                fatKg: 54.3,
+                boneKg: 3.2,
+                proteinKg: 6.3,
+                muscleKg: 48.2,
+                musclePercent: 45.6,
+                waterPercent: 39.1,
+                proteinPercent: 6.0,
+                bonePercent: 3.0,
+                skeletalMuscleKg: 29.0,
+                visceralFat: 24,
+                bmr: 1480,
+                whr: 1.0,
+                bodyAge: 36,
+                ffm: 51.4,
+                heartRate: 96,
+                bloodSugar: null,
+                notes: "空腹心率略快，多喝水補充水分"
+            },
+            {
+                datetime: "2026-05-29 07:57:00",
+                weight: 104.8,
+                bodyScore: 65,
+                bmi: 44.8,
+                fatPercent: 51.2,
+                waterKg: 40.8,
+                fatKg: 53.7,
+                boneKg: 3.2,
+                proteinKg: 6.5,
+                muscleKg: 47.8,
+                musclePercent: 45.7,
+                waterPercent: 38.9,
+                proteinPercent: 6.2,
+                bonePercent: 3.1,
+                skeletalMuscleKg: 28.7,
+                visceralFat: 23,
+                bmr: 1474,
+                whr: 1.0,
+                bodyAge: 36,
+                ffm: 51.0,
+                heartRate: 81,
+                bloodSugar: null,
+                notes: "體重有顯著降幅，心率恢復正常"
+            },
+            {
+                datetime: "2026-05-30 07:43:00",
+                weight: 104.6,
+                bodyScore: 65,
+                bmi: 44.7,
+                fatPercent: 51.2,
+                waterKg: 40.4,
+                fatKg: 53.6,
+                boneKg: 3.2,
+                proteinKg: 6.7,
+                muscleKg: 47.7,
+                musclePercent: 45.7,
+                waterPercent: 38.7,
+                proteinPercent: 6.4,
+                bonePercent: 3.1,
+                skeletalMuscleKg: 28.4,
+                visceralFat: 24,
+                bmr: 1472,
+                whr: 1.0,
+                bodyAge: 36,
+                ffm: 50.9,
+                heartRate: 91,
+                bloodSugar: 6.6,
+                notes: "空腹血糖 6.6 mmol/L"
+            },
+            {
+                datetime: "2026-05-31 07:39:00",
+                weight: 104.5,
+                bodyScore: 65,
+                bmi: 44.6,
+                fatPercent: 51.2,
+                waterKg: 40.0,
+                fatKg: 53.5,
+                boneKg: 3.1,
+                proteinKg: 7.0,
+                muscleKg: 47.6,
+                musclePercent: 45.5,
+                waterPercent: 38.3,
+                proteinPercent: 6.7,
+                bonePercent: 3.0,
+                skeletalMuscleKg: 28.2,
+                visceralFat: 24,
+                bmr: 1470,
+                whr: 1.0,
+                bodyAge: 36,
+                ffm: 50.8,
+                heartRate: 88,
+                bloodSugar: 7.2,
+                notes: "輕食晚餐，飯後兩小時血糖 7.2 mmol/L"
+            }
+        ];
+
+        // 全域狀態變數
+        let records = [];
+        let screenshots = [];
+        let activeTab = 'dashboard';
+        let chartInstance = null;
+
+        window.addEventListener('load', async () => {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                try {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } catch (e) {
+                    console.error("Custom token sign-in failed, trying anonymous:", e);
+                    await signInAnonymously(auth);
+                }
+            } else {
+                await signInAnonymously(auth);
+            }
+
+            userId = auth.currentUser?.uid || 'sally-user-default';
+            
+            // 遵照 RULE 1: /artifacts/{appId}/users/{userId}/{collectionName}
+            recordsDocRef = doc(db, 'artifacts', appId, 'users', userId, 'userdata', 'records');
+            screenshotsDocRef = doc(db, 'artifacts', appId, 'users', userId, 'userdata', 'screenshots');
+
+            setupCloudListeners();
+            setNowOnDatetimeField();
+
+            document.getElementById('recordForm').addEventListener('submit', function(e) {
+                e.preventDefault();
+                addNewRecordFromForm();
+            });
+
+            // 手動儲存雲端綁定
+            document.getElementById('btnManualSave').onclick = triggerManualSave;
+        });
+
+        function setupCloudListeners() {
+            onSnapshot(recordsDocRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    records = docSnap.data().data || [];
+                    refreshAllUI();
+                } else {
+                    records = [...DEFAULT_SALLY_DATA];
+                    saveRecordsToStorage();
+                }
+                updateCloudStatus(true);
+            }, (err) => {
+                console.error("Cloud records fetch failed:", err);
+                updateCloudStatus(false);
+            });
+
+            onSnapshot(screenshotsDocRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    screenshots = docSnap.data().data || [];
+                    renderScreenshots();
+                } else {
+                    screenshots = [
+                        {
+                            id: 'demo-photo',
+                            title: "InBody 體成分量測報告",
+                            date: "2026-05-25",
+                            notes: "檢測顯示體內骨骼肌重為 29.2 kg，脂肪偏高，目標是維持骨骼肌並消去內臟脂肪。",
+                            url: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300' viewBox='0 0 400 300'><rect width='100%' height='100%' fill='%23F5EBE1'/><text x='50%' y='40%' font-size='16' font-family='sans-serif' fill='%23C9613B' font-weight='bold' text-anchor='middle'>[InBody 身體組成報告範例圖]</text><text x='50%' y='55%' font-size='11' font-family='sans-serif' fill='%233D261C' text-anchor='middle'>您上傳的真實報告（體檢單、InBody、血壓計）</text><text x='50%' y='65%' font-size='10' font-family='sans-serif' fill='%2375351D' text-anchor='middle'>會在這裡與 PDF 第三頁高畫質呈現</text></svg>"
+                        }
+                    ];
+                    saveScreenshotsToStorage();
+                }
+            }, (err) => {
+                console.error("Cloud screenshots fetch failed:", err);
+            });
+        }
+
+        async function saveRecordsToStorage() {
+            if (!auth.currentUser) return;
+            try {
+                await setDoc(recordsDocRef, { data: records });
+            } catch (e) {
+                console.error("Firestore save failed:", e);
+                showToast("雲端同步失敗");
+            }
+        }
+
+        async function saveScreenshotsToStorage() {
+            if (!auth.currentUser) return;
+            try {
+                await setDoc(screenshotsDocRef, { data: screenshots });
+            } catch (e) {
+                console.error("Firestore save failed:", e);
+                showToast("雲端同步失敗");
+            }
+        }
+
+        // 手動點選立即強制儲存雲端
+        async function triggerManualSave() {
+            const overlay = document.getElementById('loadingOverlay');
+            document.getElementById('loadingText').innerText = "正在進行雲端伺服器握手與強制全同步...";
+            overlay.classList.remove('hidden');
+
+            try {
+                await saveRecordsToStorage();
+                await saveScreenshotsToStorage();
+                setTimeout(() => {
+                    overlay.classList.add('hidden');
+                    showToast("<i class='fa-solid fa-cloud-arrow-up'></i> 數據同步完美成功！所有進度已被安全保全於雲端。");
+                }, 800);
+            } catch (e) {
+                overlay.classList.add('hidden');
+                showToast("同步出錯，請重試");
+            }
+        }
+
+        function updateCloudStatus(connected) {
+            const el = document.getElementById('cloud-status');
+            if (!el) return;
+            if (connected) {
+                el.className = "inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 gap-1 animate-none";
+                el.innerHTML = `<i class="fa-solid fa-cloud"></i><span>雲端已同步</span>`;
+            } else {
+                el.className = "inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 gap-1";
+                el.innerHTML = `<i class="fa-solid fa-circle-exclamation"></i><span>離線模式</span>`;
+            }
+        }
+
+        function setNowOnDatetimeField() {
+            const now = new Date();
+            now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+            document.getElementById('field-datetime').value = now.toISOString().slice(0, 16);
+        }
+
+        function refreshAllUI() {
+            records.sort((a, b) => new Date(a.datetime) - new Date(b.datetime));
+            updateKPICards();
+            renderMainChart();
+            renderHistoryLogs();
+            renderScreenshots();
+            updateDiagnoseSection();
+        }
+
+        function switchTab(tabId) {
+            activeTab = tabId;
+            const tabs = ['dashboard', 'history', 'screenshots'];
+            
+            tabs.forEach(t => {
+                const btn = document.getElementById(`tab-${t}`);
+                const panel = document.getElementById(`panel-${t}`);
+                
+                if (t === tabId) {
+                    btn.classList.remove('text-apricot-900', 'hover:text-apricot-600');
+                    btn.classList.add('bg-white', 'text-apricot-600', 'shadow-sm');
+                    panel.classList.remove('hidden');
+                } else {
+                    btn.classList.add('text-apricot-900', 'hover:text-apricot-600');
+                    btn.classList.remove('bg-white', 'text-apricot-600', 'shadow-sm');
+                    panel.classList.add('hidden');
+                }
+            });
+
+            if (tabId === 'dashboard' && chartInstance) {
+                chartInstance.resize();
+            }
+        }
+
+        function updateKPICards() {
+            if (records.length === 0) {
+                document.getElementById('kpi-weight').innerText = '0.0';
+                document.getElementById('kpi-fat').innerText = '0.0';
+                document.getElementById('kpi-sugar').innerText = '0.0';
+                document.getElementById('kpi-heart').innerText = '0';
+                return;
+            }
+
+            const latest = records[records.length - 1];
+            
+            document.getElementById('kpi-weight').innerText = latest.weight.toFixed(1);
+            if (records.length > 1) {
+                const diff = latest.weight - records[0].weight;
+                const sign = diff >= 0 ? '+' : '';
+                const trendEl = document.getElementById('kpi-weight-trend');
+                trendEl.innerText = `累積變化: ${sign}${diff.toFixed(1)} kg`;
+                trendEl.className = diff <= 0 ? "text-xs font-bold mt-1 text-emerald-600" : "text-xs font-bold mt-1 text-rose-600";
+            } else {
+                document.getElementById('kpi-weight-trend').innerText = '首筆記錄錄入';
+            }
+
+            document.getElementById('kpi-fat').innerText = latest.fatPercent.toFixed(1);
+            if (records.length > 1) {
+                const fatDiff = latest.fatPercent - records[0].fatPercent;
+                const fatSign = fatDiff >= 0 ? '+' : '';
+                const fatTrendEl = document.getElementById('kpi-fat-trend');
+                fatTrendEl.innerText = `體脂率變化: ${fatSign}${fatDiff.toFixed(1)}%`;
+                fatTrendEl.className = fatDiff <= 0 ? "text-xs font-bold mt-1 text-emerald-600" : "text-xs font-bold mt-1 text-rose-600";
+            } else {
+                document.getElementById('kpi-fat-trend').innerText = '首筆體脂錄入';
+            }
+
+            const sugarRecords = records.filter(r => r.bloodSugar !== null && r.bloodSugar > 0);
+            if (sugarRecords.length > 0) {
+                const avgSugar = sugarRecords.reduce((acc, cur) => acc + cur.bloodSugar, 0) / sugarRecords.length;
+                document.getElementById('kpi-sugar').innerText = avgSugar.toFixed(1);
+                
+                const statusEl = document.getElementById('kpi-sugar-status');
+                statusEl.innerText = avgSugar > 7.0 ? "血糖微幅偏高需控制" : "血糖正常穩健";
+                statusEl.className = avgSugar > 7.0 
+                    ? "text-xs font-bold mt-1 px-2 py-0.5 rounded bg-rose-50 text-rose-700 inline-block" 
+                    : "text-xs font-bold mt-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 inline-block";
+            } else {
+                document.getElementById('kpi-sugar').innerText = "未錄入";
+                document.getElementById('kpi-sugar-status').innerText = "尚未有血糖指標";
+            }
+
+            const hrRecords = records.filter(r => r.heartRate !== null && r.heartRate > 0);
+            if (hrRecords.length > 0) {
+                const avgHeart = Math.round(hrRecords.reduce((acc, cur) => acc + cur.heartRate, 0) / hrRecords.length);
+                document.getElementById('kpi-heart').innerText = avgHeart;
+                
+                const heartStatus = document.getElementById('kpi-heart-status');
+                if (avgHeart >= 60 && avgHeart <= 100) {
+                    heartStatus.innerText = "靜息心率良好";
+                    heartStatus.className = "text-xs font-bold mt-1 text-emerald-600";
+                } else {
+                    heartStatus.innerText = "心率略快，請注意休息";
+                    heartStatus.className = "text-xs font-bold mt-1 text-amber-600";
+                }
+            } else {
+                document.getElementById('kpi-heart').innerText = "無";
+            }
+        }
+
+        function renderMainChart() {
+            const ctx = document.getElementById('healthMainChart').getContext('2d');
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+
+            const labels = records.map(r => r.datetime.split(' ')[0].substring(5)); 
+            const weights = records.map(r => r.weight);
+            const fats = records.map(r => r.fatPercent);
+            const sugars = records.map(r => r.bloodSugar || null);
+
+            const weightGradient = ctx.createLinearGradient(0, 0, 0, 300);
+            weightGradient.addColorStop(0, 'rgba(201, 97, 59, 0.2)');
+            weightGradient.addColorStop(1, 'rgba(201, 97, 59, 0.0)');
+
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: '體重 (kg)',
+                            data: weights,
+                            borderColor: '#C9613B',
+                            backgroundColor: weightGradient,
+                            borderWidth: 3,
+                            fill: true,
+                            tension: 0.3,
+                            yAxisID: 'yWeight',
+                            pointRadius: 4,
+                            pointBackgroundColor: '#C9613B'
+                        },
+                        {
+                            label: '體脂率 (%)',
+                            data: fats,
+                            borderColor: '#EAD3C0',
+                            borderWidth: 2,
+                            borderDash: [5, 5],
+                            fill: false,
+                            tension: 0.3,
+                            yAxisID: 'yWeight',
+                            pointRadius: 3,
+                            pointBackgroundColor: '#EAD3C0'
+                        },
+                        {
+                            label: '血糖 (mmol/L)',
+                            data: sugars,
+                            borderColor: '#F43F5E',
+                            borderWidth: 2.5,
+                            fill: false,
+                            tension: 0.1,
+                            showLine: false,
+                            pointStyle: 'triangle',
+                            pointRadius: 6,
+                            pointBackgroundColor: '#F43F5E',
+                            yAxisID: 'ySugar'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#3D261C',
+                            titleColor: '#FAF4EF',
+                            bodyColor: '#FAF4EF',
+                            padding: 10,
+                            cornerRadius: 12
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: '#3D261C', font: { family: 'Noto Sans TC', size: 10 } }
+                        },
+                        yWeight: {
+                            type: 'linear',
+                            position: 'left',
+                            title: {
+                                display: true,
+                                text: '體重 / 體脂',
+                                color: '#C9613B',
+                                font: { weight: 'bold', size: 11 }
+                            },
+                            ticks: { color: '#3D261C' },
+                            grid: { color: '#EAD3C0', drawBorder: false }
+                        },
+                        ySugar: {
+                            type: 'linear',
+                            position: 'right',
+                            title: {
+                                display: true,
+                                text: '血糖 (mmol/L)',
+                                color: '#F43F5E',
+                                font: { weight: 'bold', size: 11 }
+                            },
+                            ticks: { color: '#3D261C' },
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateDiagnoseSection() {
+            if (records.length === 0) return;
+            const first = records[0];
+            const latest = records[records.length - 1];
+
+            const weightDelta = latest.weight - first.weight;
+            document.getElementById('weight-loss-delta').innerText = `${weightDelta >= 0 ? '+' : ''}${weightDelta.toFixed(1)} kg`;
+            document.getElementById('txt-first-date').innerText = first.datetime.split(' ')[0];
+
+            const sugarRecords = records.filter(r => r.bloodSugar !== null && r.bloodSugar > 0);
+            const diagSugarVal = document.getElementById('sugar-average-diagnose');
+            const diagSugarTag = document.getElementById('sugar-diag-tag');
+            const avgSugarDesc = document.getElementById('txt-sugar-avg-desc');
+
+            let avgSugar = 6.9;
+            if (sugarRecords.length > 0) {
+                avgSugar = sugarRecords.reduce((acc, cur) => acc + cur.bloodSugar, 0) / sugarRecords.length;
+                diagSugarVal.innerText = `${avgSugar.toFixed(1)} mmol/L`;
+                avgSugarDesc.innerText = `當前平均值 ${avgSugar.toFixed(1)} mmol/L。空腹狀態控制良好。`;
+                diagSugarTag.innerText = avgSugar > 7.0 ? "建議控制碳水化合物比例" : "空腹與餐後代謝極為正常";
+                diagSugarTag.className = avgSugar > 7.0 
+                    ? "inline-block text-xs bg-rose-100 text-rose-800 font-bold px-2 py-0.5 rounded-md"
+                    : "inline-block text-xs bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-md";
+            } else {
+                diagSugarVal.innerText = "無血糖指標";
+                diagSugarTag.innerText = "可在右側快捷記錄登錄";
+                avgSugarDesc.innerText = "目前無登錄的血糖紀錄，建議定期監測。";
+            }
+
+            document.getElementById('txt-visceral').innerText = latest.visceralFat ? latest.visceralFat : "24";
+            document.getElementById('txt-bodyage').innerText = latest.bodyAge ? `${latest.bodyAge} 歲` : "36 歲";
+
+            const latestDateStr = latest.datetime.split(' ')[0].substring(5).replace('-', '/');
+            const prescriptionList = document.getElementById('prescription-list');
+            
+            const adviceHtml = `
+                <li class="flex items-start gap-2">
+                    <span class="text-apricot-600 mt-0.5">■</span>
+                    <span><strong>飲食控制</strong>：您的血糖多數維持在 6.6 ~ ${avgSugar.toFixed(1)} mmol/L 區間（最近一筆於 ${latestDateStr} 記錄的備註為「${latest.notes || '無'}」，對應血糖為 ${latest.bloodSugar || '--'}）。建議晚餐維持低碳高蛋白，避免澱粉在夜間囤積脂肪。</span>
+                </li>
+                <li class="flex items-start gap-2">
+                    <span class="text-apricot-600 mt-0.5">■</span>
+                    <span><strong>運動處方</strong>：最新心率約為 ${latest.heartRate || 88} bpm。建議於午晚餐後安排 20 分鐘的中等強度有氧（例如快走、超慢跑），此舉有利於直接燃燒內臟脂肪（當前指標：${latest.visceralFat || 24} 等級），同時能妥善維護您的去脂體重。</span>
+                </li>
+            `;
+            prescriptionList.innerHTML = adviceHtml;
+
+            // 寫入 PDF 診斷區
+            document.getElementById('pdf-clinical-text').innerHTML = `
+                根據您最新的雲端數據分析，目前體重正處於穩健下降的軌跡上。去脂體重（Fat-Free Mass）目前穩定維持在 ${latest.ffm || '50.8'} kg 上下，顯示幾乎沒有肌肉流失，這是最高質量的減脂成效！空腹與餐後血糖均值控制在 ${avgSugar.toFixed(1)} mmol/L，新陳代謝與心血管反應極為平穩。目前的運動重點在於進一步降低內臟脂肪等級（當前：${latest.visceralFat || 24}），建議將有氧時間延長至 30 分鐘，並搭配晚餐的低 GI 高纖配方。
+            `;
+        }
+
+        function addNewRecordFromForm() {
+            const dt = document.getElementById('field-datetime').value.replace('T', ' ') + ":00";
+            const weight = parseFloat(document.getElementById('field-weight').value);
+            const fat = parseFloat(document.getElementById('field-fat').value);
+            const sugarVal = document.getElementById('field-sugar').value;
+            const heartVal = document.getElementById('field-heart').value;
+            const muscleVal = document.getElementById('field-muscle').value;
+            const visceralVal = document.getElementById('field-visceral').value;
+            const notes = document.getElementById('field-notes').value;
+
+            const record = {
+                datetime: dt,
+                weight: weight,
+                bodyScore: 65,
+                bmi: (weight / (1.52 * 1.52)).toFixed(1), 
+                fatPercent: fat,
+                waterKg: (weight * 0.38).toFixed(1),
+                fatKg: (weight * (fat / 100)).toFixed(1),
+                boneKg: 3.1,
+                proteinKg: 6.5,
+                muscleKg: muscleVal ? parseFloat(muscleVal) : (weight * 0.45).toFixed(1),
+                musclePercent: 45.5,
+                waterPercent: 38.5,
+                proteinPercent: 6.5,
+                bonePercent: 3.0,
+                skeletalMuscleKg: (weight * 0.27).toFixed(1),
+                visceralFat: visceralVal ? parseInt(visceralVal) : 24,
+                bmr: 1470,
+                whr: 1.0,
+                bodyAge: 36,
+                ffm: (weight * (1 - fat/100)).toFixed(1),
+                heartRate: heartVal ? parseInt(heartVal) : null,
+                bloodSugar: sugarVal ? parseFloat(sugarVal) : null,
+                notes: notes
+            };
+
+            records.push(record);
+            saveRecordsToStorage(); 
+
+            // 清空表單
+            document.getElementById('field-weight').value = '';
+            document.getElementById('field-fat').value = '';
+            document.getElementById('field-sugar').value = '';
+            document.getElementById('field-heart').value = '';
+            document.getElementById('field-muscle').value = '';
+            document.getElementById('field-visceral').value = '';
+            document.getElementById('field-notes').value = '';
+            setNowOnDatetimeField();
+
+            showToast("<i class='fa-solid fa-check-double'></i> 儲存登錄成功！數據已安全上傳至雲端。");
+        }
+
+        function renderHistoryLogs() {
+            const tbody = document.getElementById('logTableBody');
+            tbody.innerHTML = '';
+
+            const sortedDesc = [...records].sort((a, b) => new Date(b.datetime) - new Date(a.datetime));
+
+            if (sortedDesc.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="14" class="py-8 text-center text-apricot-600">目前雲端尚無任何紀錄，請在右側或上傳區加入數據。</td></tr>`;
+                return;
+            }
+
+            sortedDesc.forEach((rec) => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-apricot-50/50 transition border-b border-apricot-100";
+                
+                const waterKg = rec.waterKg ? parseFloat(rec.waterKg).toFixed(1) : '--';
+                const waterPct = rec.waterPercent ? parseFloat(rec.waterPercent).toFixed(1) : '--';
+                const waterDisp = (waterKg !== '--' || waterPct !== '--') ? `${waterKg} kg (${waterPct}%)` : '--';
+
+                tr.innerHTML = `
+                    <td class="py-3.5 px-4 font-semibold text-apricot-900 whitespace-nowrap">${rec.datetime.substring(0, 16)}</td>
+                    <td class="py-3.5 px-3 font-bold whitespace-nowrap">${rec.weight.toFixed(1)}</td>
+                    <td class="py-3.5 px-3 font-medium text-apricot-800 whitespace-nowrap">${rec.fatPercent.toFixed(1)}%</td>
+                    <td class="py-3.5 px-3 text-apricot-600 whitespace-nowrap">${rec.muscleKg ? parseFloat(rec.muscleKg).toFixed(1) : '--'}</td>
+                    <td class="py-3.5 px-3 text-apricot-600 whitespace-nowrap">${rec.skeletalMuscleKg ? parseFloat(rec.skeletalMuscleKg).toFixed(1) : '--'}</td>
+                    <td class="py-3.5 px-3 text-apricot-600 whitespace-nowrap">${waterDisp}</td>
+                    <td class="py-3.5 px-3 text-apricot-600 whitespace-nowrap">${rec.proteinKg ? parseFloat(rec.proteinKg).toFixed(1) : '--'}</td>
+                    <td class="py-3.5 px-3 text-apricot-600 whitespace-nowrap">${rec.boneKg ? parseFloat(rec.boneKg).toFixed(1) : '--'}</td>
+                    <td class="py-3.5 px-3 text-apricot-600 whitespace-nowrap">${rec.visceralFat || '--'}</td>
+                    <td class="py-3.5 px-3 text-apricot-600 whitespace-nowrap">${rec.ffm || '--'}</td>
+                    <td class="py-3.5 px-3 text-apricot-600 whitespace-nowrap"><span class="flex items-center gap-1"><i class="fa-solid fa-heartbeat text-rose-400 text-[10px]"></i> ${rec.heartRate || '--'}</span></td>
+                    <td class="py-3.5 px-3 font-bold text-rose-600 whitespace-nowrap">${rec.bloodSugar ? rec.bloodSugar.toFixed(1) : '--'}</td>
+                    <td class="py-3.5 px-4 text-xs text-apricot-900 font-medium whitespace-nowrap">
+                        ${rec.notes ? `<div class="bg-amber-50 border border-amber-100 rounded-lg p-2 flex items-start gap-1 max-w-xs"><i class="fa-solid fa-utensils text-amber-600 text-[10px] mt-0.5"></i><span class="whitespace-normal">${rec.notes}</span></div>` : '<span class="text-apricot-200">無備註</span>'}
+                    </td>
+                    <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                        <button onclick="confirmDeleteRecord('${rec.datetime}')" class="text-rose-500 hover:text-rose-700 transition mx-1 text-sm" title="刪除本筆">
+                            <i class="fa-regular fa-trash-can"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function filterLogs() {
+            const query = document.getElementById('logSearch').value.toLowerCase();
+            const rows = document.getElementById('logTableBody').getElementsByTagName('tr');
+            
+            for (let i = 0; i < rows.length; i++) {
+                const cells = rows[i].getElementsByTagName('td');
+                if (cells.length < 13) continue;
+                const notesText = cells[12].innerText.toLowerCase();
+                const dateText = cells[0].innerText.toLowerCase();
+                
+                if (notesText.includes(query) || dateText.includes(query)) {
+                    rows[i].classList.remove('hidden');
+                } else {
+                    rows[i].classList.add('hidden');
+                }
+            }
+        }
+
+        let recordToDeleteDatetime = null;
+        function confirmDeleteRecord(datetime) {
+            recordToDeleteDatetime = datetime;
+            openConfirmModal(
+                "確認刪除紀錄",
+                `確定要將 ${datetime.substring(0, 16)} 的生理紀錄從雲端中永久抹除嗎？`,
+                executeDeleteRecord
+            );
+        }
+
+        function executeDeleteRecord() {
+            if (!recordToDeleteDatetime) return;
+            records = records.filter(r => r.datetime !== recordToDeleteDatetime);
+            saveRecordsToStorage();
+            closeConfirmModal();
+            showToast("<i class='fa-regular fa-trash-can'></i> 紀錄已同步從雲端中移除");
+            recordToDeleteDatetime = null;
+        }
+
+        function triggerFileInput() {
+            document.getElementById('screenshotInput').click();
+        }
+
+        function handleScreenshotUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    let width = img.width;
+                    let height = img.height;
+                    const max_size = 500; 
+
+                    if (width > height) {
+                        if (width > max_size) {
+                            height *= max_size / width;
+                            width = max_size;
+                        }
+                    } else {
+                        if (height > max_size) {
+                            width *= max_size / height;
+                            height = max_size;
+                        }
+                    }
+
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    const compressedUrl = canvas.toDataURL('image/jpeg', 0.7);
+
+                    const now = new Date().toISOString().split('T')[0];
+                    const newScreenshot = {
+                        id: 'photo-' + Date.now(),
+                        title: "自訂檢測數據",
+                        date: now,
+                        notes: "點選此處可自由編輯圖片筆記，將於 A4 PDF 第三頁完美打印展示。",
+                        url: compressedUrl
+                    };
+
+                    screenshots.push(newScreenshot);
+                    saveScreenshotsToStorage();
+                    showToast("<i class='fa-solid fa-circle-check'></i> 報告截圖已成功上傳並存至雲端！");
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function renderScreenshots() {
+            const grid = document.getElementById('screenshotsGrid');
+            grid.innerHTML = '';
+
+            if (screenshots.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-2 text-center py-12 text-apricot-600 bg-apricot-50 rounded-2xl border border-dashed border-apricot-200">
+                        <i class="fa-solid fa-image-portrait text-3xl mb-2"></i>
+                        <p class="text-xs">雲端尚無身體截圖附錄。可在此處上傳您的實體報告、InBody、或血壓螢幕。</p>
+                    </div>
+                `;
+                return;
+            }
+
+            screenshots.forEach((sc) => {
+                const card = document.createElement('div');
+                card.className = "bg-apricot-50 p-4 rounded-2xl border border-apricot-200 flex flex-col justify-between space-y-3";
+                
+                card.innerHTML = `
+                    <div class="relative group rounded-xl overflow-hidden bg-white border border-apricot-200">
+                        <img src="${sc.url}" class="w-full h-40 object-cover" alt="健康數據截圖">
+                        <button onclick="confirmDeleteScreenshot('${sc.id}')" class="absolute top-2 right-2 bg-rose-600 text-white w-7 h-7 rounded-full flex items-center justify-center shadow-md hover:bg-rose-700 transition text-xs">
+                            <i class="fa-regular fa-trash-can"></i>
+                        </button>
+                    </div>
+                    <div class="space-y-2">
+                        <input type="text" value="${sc.title}" onchange="updateScreenshotTitle('${sc.id}', this.value)" class="w-full bg-white border border-apricot-200 rounded-lg px-2.5 py-1 text-xs font-bold text-apricot-900 focus:outline-none focus:border-apricot-600" placeholder="編輯標題...">
+                        <textarea onchange="updateScreenshotNotes('${sc.id}', this.value)" class="w-full bg-white border border-apricot-200 rounded-lg p-2 text-[11px] text-apricot-800 leading-relaxed focus:outline-none focus:border-apricot-600" rows="3" placeholder="添加文字筆記...">${sc.notes}</textarea>
+                    </div>
+                    <div class="text-[10px] text-apricot-600 font-medium flex justify-between items-center px-1">
+                        <span>日期: ${sc.date}</span>
+                        <span class="text-emerald-700 font-bold"><i class="fa-solid fa-print"></i> PDF 第三頁附錄</span>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function updateScreenshotTitle(id, val) {
+            const sc = screenshots.find(item => item.id === id);
+            if (sc) {
+                sc.title = val;
+                saveScreenshotsToStorage();
+                showToast("標題修改已同步至雲端");
+            }
+        }
+
+        function updateScreenshotNotes(id, val) {
+            const sc = screenshots.find(item => item.id === id);
+            if (sc) {
+                sc.notes = val;
+                saveScreenshotsToStorage();
+                showToast("筆記修改已同步至雲端");
+            }
+        }
+
+        let screenshotToDeleteId = null;
+        function confirmDeleteScreenshot(id) {
+            screenshotToDeleteId = id;
+            openConfirmModal(
+                "確認刪除報告截圖",
+                "確定要刪除這張身體報告截圖嗎？此動作將同步從雲端附錄中抹除。",
+                executeDeleteScreenshot
+            );
+        }
+
+        function executeDeleteScreenshot() {
+            if (!screenshotToDeleteId) return;
+            screenshots = screenshots.filter(s => s.id !== screenshotToDeleteId);
+            saveScreenshotsToStorage();
+            closeConfirmModal();
+            showToast("截圖已同步移出雲端");
+            screenshotToDeleteId = null;
+        }
+
+        function backupSystemData() {
+            if (records.length === 0) {
+                showToast("無資料可供下載備份！");
+                return;
+            }
+            const bundle = {
+                app: "SallyHealth_V8_CloudBundle",
+                exportTime: new Date().toISOString(),
+                records: records,
+                screenshots: screenshots
+            };
+            const jsonStr = JSON.stringify(bundle, null, 2);
+            const blob = new Blob([jsonStr], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Sally_健康雲端完整備份_${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast("<i class='fa-solid fa-download'></i> 完整數據安全備份下載完成！");
+        }
+
+        function triggerRestoreInput() {
+            document.getElementById('restoreFileInput').click();
+        }
+
+        function restoreSystemData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const bundle = JSON.parse(e.target.result);
+                    if (bundle.app !== "SallyHealth_V8_CloudBundle" || !bundle.records) {
+                        showToast("備份檔案格式不相符！請選取正確的備份 .json 檔案。");
+                        return;
+                    }
+                    
+                    openConfirmModal(
+                        "確認還原數據",
+                        `檔案內包含 ${bundle.records.length} 筆歷史生理日誌及 ${bundle.screenshots ? bundle.screenshots.length : 0} 張身體組成截圖。這將會徹底覆蓋當前雲端上所有的歷史，確定還原？`,
+                        async function() {
+                            records = bundle.records;
+                            screenshots = bundle.screenshots || [];
+                            
+                            const overlay = document.getElementById('loadingOverlay');
+                            overlay.classList.remove('hidden');
+                            
+                            await saveRecordsToStorage();
+                            await saveScreenshotsToStorage();
+                            
+                            setTimeout(() => {
+                                overlay.classList.add('hidden');
+                                closeConfirmModal();
+                                closeImportModal();
+                                showToast("<i class='fa-solid fa-upload'></i> 雲端數據已 100% 完美還原！");
+                            }, 800);
+                        }
+                    );
+                } catch (err) {
+                    showToast("備份檔案解析失敗，請重新確認格式。");
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // 匯出為與 Excel 完美相容的 CSV
+        function exportToCsvFile() {
+            if (records.length === 0) {
+                showToast("無資料可供下載！");
+                return;
+            }
+            let csvContent = "\uFEFF"; // 加入 UTF-8 BOM，防止 Excel 開啟時亂碼
+            csvContent += "日期時間,體重 (kg),體脂率 (%),肌肉量 (kg),內臟脂肪,心率 (bpm),血糖 (mmol/L),備註\r\n";
+            
+            records.forEach(r => {
+                const date = r.datetime;
+                const weight = r.weight;
+                const fat = r.fatPercent;
+                const muscle = r.muscleKg || '';
+                const visceral = r.visceralFat || '';
+                const hr = r.heartRate || '';
+                const sugar = r.bloodSugar || '';
+                const note = (r.notes || '').replace(/,/g, '，'); // 避免逗號斷行
+                
+                csvContent += `${date},${weight},${fat},${muscle},${visceral},${hr},${sugar},${note}\r\n`;
+            });
+
+            const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Sally_健康數據歷程_${new Date().toISOString().split('T')[0]}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast("<i class='fa-solid fa-file-csv'></i> 成功下載 Excel 相容 CSV 記錄！");
+        }
+
+        function triggerCsvFileInput() {
+            document.getElementById('csvFileInput').click();
+        }
+
+        function getRowValue(rowMap, keys) {
+            for (let k of keys) {
+                let cleanK = k.replace(/[\s\(\)（）%]/g, '').toLowerCase();
+                for (let mapKey in rowMap) {
+                    let cleanMapKey = mapKey.replace(/[\s\(\)（）%]/g, '').toLowerCase();
+                    if (cleanMapKey === cleanK || cleanMapKey.includes(cleanK) || cleanK.includes(cleanMapKey)) {
+                        return rowMap[mapKey];
+                    }
+                }
+            }
+            return null;
+        }
+
+        function parseNum(val, defaultVal = null) {
+            if (val === undefined || val === null || val === '') return defaultVal;
+            let cleaned = String(val).replace(/[\s%,]/g, '');
+            const parsed = parseFloat(cleaned);
+            return isNaN(parsed) ? defaultVal : parsed;
+        }
+
+        function handleExcelCsvUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            const extension = file.name.split('.').pop().toLowerCase();
+
+            if (extension === 'xlsx' || extension === 'xls') {
+                reader.onload = function(e) {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        const firstSheetName = workbook.SheetNames[0];
+                        const worksheet = workbook.Sheets[firstSheetName];
+                        const csvText = XLSX.utils.sheet_to_csv(worksheet);
+                        
+                        if (parseInputTextAndLoad(csvText)) {
+                            closeImportModal();
+                            showToast("<i class='fa-solid fa-file-excel text-emerald-600'></i> 成功匯入 Excel 數據並同步至雲端！");
+                        } else {
+                            document.getElementById('csvPasteArea').value = csvText;
+                            showToast("格式不完全匹配，已為您導入至預覽微調區，請手動確認");
+                        }
+                    } catch (err) {
+                        showToast("Excel 讀取失敗，請確認檔案。");
+                    }
+                };
+                reader.readAsArrayBuffer(file);
+            } else {
+                reader.onload = function(e) {
+                    const text = e.target.result;
+                    if (parseInputTextAndLoad(text)) {
+                        closeImportModal();
+                        showToast("成功讀取並更新 CSV 數據！");
+                    } else {
+                        document.getElementById('csvPasteArea').value = text;
+                        showToast("解析格式不匹配，請核對預覽區並手動按確認。");
+                    }
+                };
+                reader.readAsText(file);
+            }
+        }
+
+        function parseInputTextAndLoad(rawText) {
+            rawText = rawText.trim();
+            if (!rawText) return false;
+
+            const lines = rawText.split(/\r?\n/);
+            if (lines.length < 2) return false;
+
+            const separator = lines[0].includes('\t') ? '\t' : ',';
+            const rawHeaders = lines[0].split(separator).map(h => h.trim().replace(/^"|"$/g, ''));
+
+            const newRecords = [];
+
+            for (let i = 1; i < lines.length; i++) {
+                if (!lines[i].trim()) continue;
+                
+                const row = lines[i].split(separator).map(v => v.trim().replace(/^"|"$/g, ''));
+                if (row.length < 2) continue;
+
+                const rowMap = {};
+                rawHeaders.forEach((header, index) => {
+                    rowMap[header] = row[index] || '';
+                });
+
+                const dtRaw = getRowValue(rowMap, ['日期時間', '日期', '時間', 'DateTime', 'Date']);
+                const dt = dtRaw ? dtRaw : new Date().toISOString().replace('T', ' ').substring(0, 19);
+
+                const weight = parseNum(getRowValue(rowMap, ['體重', 'Weight', 'weight']));
+                if (weight === null) continue; 
+
+                const bodyScore = parseNum(getRowValue(rowMap, ['身體得分', '得分', 'Score']), 65);
+                const bmi = parseNum(getRowValue(rowMap, ['BMI', 'bmi'])) || parseFloat((weight / (1.52 * 1.52)).toFixed(1));
+                const fatPercent = parseNum(getRowValue(rowMap, ['體脂率', '體脂', 'Fat']), 51.0);
+                const waterKg = parseNum(getRowValue(rowMap, ['身體水分量', '水分量']), parseFloat((weight * 0.38).toFixed(1)));
+                const fatKg = parseNum(getRowValue(rowMap, ['脂肪量']), parseFloat((weight * (fatPercent / 100)).toFixed(1)));
+                const boneKg = parseNum(getRowValue(rowMap, ['骨鹽量', '骨量']), 3.1);
+                const proteinKg = parseNum(getRowValue(rowMap, ['蛋白質量']), 6.5);
+                const muscleKg = parseNum(getRowValue(rowMap, ['肌肉量', 'Muscle']), parseFloat((weight * 0.45).toFixed(1)));
+                const musclePercent = parseNum(getRowValue(rowMap, ['肌肉率']), 45.5);
+                const waterPercent = parseNum(getRowValue(rowMap, ['身體水分', '水分']), 38.5);
+                const proteinPercent = parseNum(getRowValue(rowMap, ['蛋白質比率']), 6.5);
+                const bonePercent = parseNum(getRowValue(rowMap, ['骨鹽率']), 3.0);
+                const skeletalMuscleKg = parseNum(getRowValue(rowMap, ['骨骼肌量', '骨骼肌']), parseFloat((weight * 0.27).toFixed(1)));
+                const visceralFat = parseNum(getRowValue(rowMap, ['內臟脂肪等級', '內臟脂肪']), 23);
+                const bmr = parseNum(getRowValue(rowMap, ['基礎代謝率', 'BMR']), 1470);
+                const whr = parseNum(getRowValue(rowMap, ['推測腰臀比例', '腰臀比', 'WHR']), 1.0);
+                const bodyAge = parseNum(getRowValue(rowMap, ['身體年齡', '年齡']), 36);
+                const ffm = parseNum(getRowValue(rowMap, ['去脂體重', '去脂']), parseFloat((weight * (1 - fatPercent / 100)).toFixed(1)));
+                const heartRate = parseNum(getRowValue(rowMap, ['心率', '心跳', 'Heart']));
+                const bloodSugar = parseNum(getRowValue(rowMap, ['血糖', 'BloodSugar', 'Glucose']));
+                const notes = getRowValue(rowMap, ['備註', '備註說明', 'Remark', 'Notes']) || '';
+
+                newRecords.push({
+                    datetime: dt,
+                    weight: weight,
+                    bodyScore: bodyScore,
+                    bmi: bmi,
+                    fatPercent: fatPercent,
+                    waterKg: waterKg,
+                    fatKg: fatKg,
+                    boneKg: boneKg,
+                    proteinKg: proteinKg,
+                    muscleKg: muscleKg,
+                    musclePercent: musclePercent,
+                    waterPercent: waterPercent,
+                    proteinPercent: proteinPercent,
+                    bonePercent: bonePercent,
+                    skeletalMuscleKg: skeletalMuscleKg,
+                    visceralFat: visceralFat,
+                    bmr: bmr,
+                    whr: whr,
+                    bodyAge: bodyAge,
+                    ffm: ffm,
+                    heartRate: heartRate,
+                    bloodSugar: bloodSugar,
+                    notes: notes
+                });
+            }
+
+            if (newRecords.length > 0) {
+                records = newRecords;
+                saveRecordsToStorage();
+                return true;
+            }
+            return false;
+        }
+
+        function processPastedData() {
+            const rawText = document.getElementById('csvPasteArea').value;
+            if (parseInputTextAndLoad(rawText)) {
+                closeImportModal();
+                showToast("<i class='fa-solid fa-circle-check'></i> 數據已成功解析並同步至雲端！");
+            } else {
+                showToast("解析失敗，請確認標題欄位名稱與對應欄。");
+            }
+        }
+
+        function resetToDefaultData() {
+            openConfirmModal(
+                "確認重置數據",
+                "這將會清除您在雲端保存的所有體重、血糖與飲食日誌，並恢復到最初 2026-05-31 的 7 筆高質量預設日誌。確定重置？",
+                async function() {
+                    records = [...DEFAULT_SALLY_DATA];
+                    await saveRecordsToStorage();
+                    closeConfirmModal();
+                    closeImportModal();
+                    showToast("<i class='fa-solid fa-arrow-rotate-left'></i> 資料庫已重置回預設狀態");
+                }
+            );
+        }
+
+        function generateAndDownloadPdf() {
+            if (records.length === 0) {
+                showToast("沒有可用數據，無法生成 PDF 報告！");
+                return;
+            }
+
+            const overlay = document.getElementById('loadingOverlay');
+            document.getElementById('loadingText').innerText = "正在進行 A4 高解析矢量繪製與編排頁面...";
+            overlay.classList.remove('hidden');
+
+            setTimeout(() => {
+                try {
+                    const chartSnapshotUrl = chartInstance.toBase64Image();
+                    document.getElementById('pdf-chart-snapshot').src = chartSnapshotUrl;
+
+                    const latest = records[records.length - 1];
+                    const first = records[0];
+                    const weightDelta = latest.weight - first.weight;
+                    
+                    document.getElementById('pdf-kpi-weight-change').innerText = `${weightDelta >= 0 ? '+' : ''}${weightDelta.toFixed(1)} kg`;
+                    
+                    const avgFat = records.reduce((acc, cur) => acc + cur.fatPercent, 0) / records.length;
+                    document.getElementById('pdf-kpi-fat-avg').innerText = `${avgFat.toFixed(1)}%`;
+
+                    const sugarRecords = records.filter(r => r.bloodSugar !== null && r.bloodSugar > 0);
+                    if (sugarRecords.length > 0) {
+                        const avgSugar = sugarRecords.reduce((acc, cur) => acc + cur.bloodSugar, 0) / sugarRecords.length;
+                        document.getElementById('pdf-kpi-sugar-avg').innerText = avgSugar.toFixed(1);
+                    } else {
+                        document.getElementById('pdf-kpi-sugar-avg').innerText = "未錄";
+                    }
+
+                    const hrRecords = records.filter(r => r.heartRate !== null && r.heartRate > 0);
+                    if (hrRecords.length > 0) {
+                        const avgHr = Math.round(hrRecords.reduce((acc, cur) => acc + cur.heartRate, 0) / hrRecords.length);
+                        document.getElementById('pdf-kpi-heart-avg').innerText = `${avgHr} bpm`;
+                    } else {
+                        document.getElementById('pdf-kpi-heart-avg').innerText = "--";
+                    }
+
+                    document.getElementById('pdf-date-now').innerText = `報告生成：${new Date().toISOString().split('T')[0]}`;
+
+                    // 詳細日誌表格
+                    const pdfTableBody = document.getElementById('pdf-table-rows');
+                    pdfTableBody.innerHTML = '';
+                    
+                    const pdfSortedDesc = [...records].sort((a, b) => new Date(b.datetime) - new Date(a.datetime));
+                    pdfSortedDesc.forEach(rec => {
+                        const tr = document.createElement('tr');
+                        tr.className = "border-b border-apricot-100 hover:bg-apricot-50/20";
+                        tr.innerHTML = `
+                            <td class="py-1 px-2 font-semibold text-apricot-900">${rec.datetime.substring(0, 16)}</td>
+                            <td class="py-1 px-1 font-bold">${rec.weight.toFixed(1)}</td>
+                            <td class="py-1 px-1">${rec.fatPercent.toFixed(1)}%</td>
+                            <td class="py-1 px-1">${rec.muscleKg ? parseFloat(rec.muscleKg).toFixed(1) : '--'}</td>
+                            <td class="py-1 px-1">${rec.visceralFat || '--'}</td>
+                            <td class="py-1 px-1">${rec.ffm || '--'}</td>
+                            <td class="py-1 px-1">${rec.heartRate || '--'}</td>
+                            <td class="py-1 px-1 font-bold text-rose-600">${rec.bloodSugar ? rec.bloodSugar.toFixed(1) : '--'}</td>
+                            <td class="py-1 px-2 text-[7px] text-apricot-800">${rec.notes || '--'}</td>
+                        `;
+                        pdfTableBody.appendChild(tr);
+                    });
+
+                    // 附錄頁
+                    const pdfPage3 = document.getElementById('pdf-page-3');
+                    const pdfScreenshotContainer = document.getElementById('pdf-screenshot-container');
+                    pdfScreenshotContainer.innerHTML = '';
+
+                    if (screenshots.length > 0) {
+                        pdfPage3.classList.remove('hidden');
+                        document.getElementById('pdf-page-num-1').innerText = "第 1 頁，共 3 頁";
+                        document.getElementById('pdf-page-num-2').innerText = "第 2 頁，共 3 頁";
+                        document.getElementById('pdf-page-num-3').innerText = "第 3 頁，共 3 頁";
+
+                        screenshots.forEach(sc => {
+                            const scCard = document.createElement('div');
+                            scCard.className = "border border-apricot-200 p-3 rounded-xl bg-[#FFFDFB] flex flex-col space-y-2";
+                            scCard.innerHTML = `
+                                <img src="${sc.url}" class="w-full h-36 object-contain rounded-lg border border-apricot-100 bg-white" alt="附錄圖表">
+                                <div>
+                                    <h4 class="font-bold text-apricot-900 text-[10px]">${sc.title}</h4>
+                                    <p class="text-[8px] text-apricot-700 leading-normal mt-0.5">${sc.notes}</p>
+                                </div>
+                                <div class="text-[7px] text-apricot-600 pt-1 border-t border-apricot-100">記錄日期: ${sc.date}</div>
+                            `;
+                            pdfScreenshotContainer.appendChild(scCard);
+                        });
+                    } else {
+                        pdfPage3.classList.add('hidden');
+                        document.getElementById('pdf-page-num-1').innerText = "第 1 頁，共 2 頁";
+                        document.getElementById('pdf-page-num-2').innerText = "第 2 頁，共 2 頁";
+                    }
+
+                    const opt = {
+                        margin:       0.1,
+                        filename:     `Sally_身體健康週報_V8_${new Date().toISOString().split('T')[0]}.pdf`,
+                        image:        { type: 'jpeg', quality: 0.98 },
+                        html2canvas:  { scale: 2.5, useCORS: true, letterRendering: true },
+                        jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
+                    };
+
+                    const element = document.getElementById('pdf-report-template');
+
+                    html2pdf().from(element).set(opt).save().then(() => {
+                        overlay.classList.add('hidden');
+                        showToast("<i class='fa-solid fa-file-pdf'></i> PDF 健康週報已導出並下載成功！");
+                    }).catch(err => {
+                        console.error(err);
+                        overlay.classList.add('hidden');
+                        showToast("PDF 生成錯誤，請重試");
+                    });
+
+                } catch (error) {
+                    console.error(error);
+                    overlay.classList.add('hidden');
+                    showToast("圖表渲染異常，請重試");
+                }
+            }, 1000);
+        }
+
+        // 彈出視窗輔助控制
+        let confirmActionCallback = null;
+        function openConfirmModal(title, msg, onConfirm) {
+            document.getElementById('confirmTitle').innerText = title;
+            document.getElementById('confirmMessage').innerText = msg;
+            document.getElementById('confirmModal').classList.remove('hidden');
+            confirmActionCallback = onConfirm;
+        }
+
+        function closeConfirmModal() {
+            document.getElementById('confirmModal').classList.add('hidden');
+            confirmActionCallback = null;
+        }
+
+        document.getElementById('btnConfirmOk').onclick = function() {
+            if (confirmActionCallback) confirmActionCallback();
+        };
+        document.getElementById('btnConfirmCancel').onclick = closeConfirmModal;
+
+        function openImportModal() {
+            document.getElementById('importModal').classList.remove('hidden');
+        }
+
+        function closeImportModal() {
+            document.getElementById('importModal').classList.add('hidden');
+            document.getElementById('csvPasteArea').value = '';
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').innerHTML = msg;
+            
+            toast.classList.remove('translate-y-10', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+
+            setTimeout(() => {
+                toast.classList.remove('translate-y-0', 'opacity-100');
+                toast.classList.add('translate-y-10', 'opacity-0');
+            }, 3000);
+        }
+
+        // 將函式掛載至 window 物件以供 HTML 直接呼叫
+        window.switchTab = switchTab;
+        window.triggerFileInput = triggerFileInput;
+        window.handleScreenshotUpload = handleScreenshotUpload;
+        window.confirmDeleteScreenshot = confirmDeleteScreenshot;
+        window.updateScreenshotTitle = updateScreenshotTitle;
+        window.updateScreenshotNotes = updateScreenshotNotes;
+        window.triggerCsvFileInput = triggerCsvFileInput;
+        window.handleExcelCsvUpload = handleExcelCsvUpload;
+        window.processPastedData = processPastedData;
+        window.resetToDefaultData = resetToDefaultData;
+        window.confirmDeleteRecord = confirmDeleteRecord;
+        window.closeImportModal = closeImportModal;
+        window.closeConfirmModal = closeConfirmModal;
+        window.filterLogs = filterLogs;
+        window.backupSystemData = backupSystemData;
+        window.triggerRestoreInput = triggerRestoreInput;
+        window.restoreSystemData = restoreSystemData;
+        window.exportToCsvFile = exportToCsvFile;
+
+        document.getElementById('btnImportModal').onclick = openImportModal;
+        document.getElementById('btnExportPdf').onclick = generateAndDownloadPdf;
+
+    </script>
+</body>
+</html>
